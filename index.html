@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio CAO : Photo → 2D → 3D</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8;
+      --primary: #3b82f6; --accent: #10b981; --warning: #f59e0b; --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    
+    header {
+      background: var(--panel); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; justify-content: space-between; align-items: center;
+    }
+    h1 { font-size: 1rem; font-weight: 700; }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      background: #0f172a; color: var(--muted); border: 1px solid var(--border);
+      padding: 7px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.85rem;
+    }
+    .tab-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+    
+    .workspace { display: flex; flex: 1; overflow: hidden; }
+    .sidebar {
+      width: 340px; background: var(--panel); border-right: 1px solid var(--border);
+      padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+    }
+    .canvas-area {
+      flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+      background: #0b1324; overflow: hidden;
+    }
+
+    .card { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 11px; }
+    .card h3 { font-size: 0.85rem; margin-bottom: 8px; color: #e2e8f0; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+    
+    .btn {
+      width: 100%; padding: 8px 10px; border: none; border-radius: 6px; font-weight: 600;
+      cursor: pointer; font-size: 0.82rem; margin-bottom: 6px; text-align: center; display: block;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-accent { background: var(--accent); color: #064e3b; }
+    .btn-danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid var(--danger); }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); text-align: left; }
+    .btn-outline.active { border-color: var(--warning); color: var(--warning); background: rgba(245, 158, 11, 0.12); }
+
+    /* Bouton d'importation simple et garanti */
+    .file-label {
+      display: block; width: 100%; padding: 12px; text-align: center;
+      background: var(--primary); color: white; border-radius: 6px;
+      font-weight: 700; font-size: 0.85rem; cursor: pointer; margin-bottom: 8px;
+    }
+    .file-label:hover { background: #2563eb; }
+
+    .form-group { margin-bottom: 8px; }
+    .form-group label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 3px; }
+    .form-row { display: flex; gap: 6px; align-items: center; }
+    input[type="number"], select {
+      width: 100%; padding: 6px 8px; background: var(--panel); border: 1px solid var(--border);
+      color: white; border-radius: 5px; font-size: 0.82rem;
+    }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: bold; }
+    .badge-warn { background: rgba(245, 158, 11, 0.2); color: var(--warning); }
+    .badge-ok { background: rgba(16, 185, 129, 0.2); color: var(--accent); }
+    
+    .seg-list { list-style: none; max-height: 170px; overflow-y: auto; font-size: 0.8rem; }
+    .seg-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 5px 8px; background: var(--panel); border-radius: 4px; margin-bottom: 4px;
+    }
+    .seg-item input { width: 75px; padding: 3px 6px; text-align: right; }
+    .hidden { display: none !important; }
+    canvas, svg { max-width: 96%; max-height: 96%; box-shadow: 0 10px 25px rgba(0,0,0,0.6); cursor: crosshair; }
+    #three-container { width: 100%; height: 100%; }
+    .hint { font-size: 0.75rem; color: var(--muted); line-height: 1.35; }
+    
+    #magnifier {
+      position: absolute; top: 15px; right: 15px; width: 130px; height: 130px;
+      border-radius: 50%; border: 3px solid var(--warning); background: #0f172a;
+      pointer-events: none; z-index: 20;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📐 Studio Photo → 2D → 3D</h1>
+  <div class="tabs">
+    <button class="tab-btn active" id="tab1" onclick="switchStep(1)">1. Photo & Cotes</button>
+    <button class="tab-btn" id="tab2" onclick="switchStep(2)">2. Plan 2D</button>
+    <button class="tab-btn" id="tab3" onclick="switchStep(3)">3. Modèle 3D</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="sidebar">
+    
+    <!-- ÉTAPE 1 -->
+    <div id="panel-1">
+      <div class="card">
+        <h3>1. Importer une photo ou un fichier</h3>
+        <label for="fileInput" class="file-label">📁 Choisir une photo sur l'appareil</label>
+        <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        <button class="btn btn-outline" style="text-align:center;" onclick="loadSamplePhoto()">🖼️ Charger l'exemple de test</button>
+      </div>
+
+      <div class="card">
+        <h3>2. Calibration & Contour</h3>
+        <button id="btnPersp" class="btn btn-outline" onclick="setMode('perspective')">🔲 A. Redresser perspective (4 coins)</button>
+        <div id="perspHelp" class="hidden" style="margin-bottom:8px;">
+          <p class="hint" style="color:var(--warning);">Cliquez les 4 coins d'un rectangle (Haut-Gauche → Haut-Droit → Bas-Droit → Bas-Gauche).</p>
+          <button class="btn btn-danger" style="margin-top:4px;" onclick="resetPerspective()">Annuler redressement</button>
+        </div>
+
+        <button id="btnCalib" class="btn btn-outline" onclick="setMode('calibrate')">📏 B. Calibrer avec un réglet (2 pts)</button>
+        <div id="calibBox" class="form-group hidden" style="margin-top:6px;">
+          <label>Longueur réelle du réglet (mm) :</label>
+          <div class="form-row">
+            <input type="number" id="calibRealMm" value="100" min="1">
+            <button class="btn btn-accent" style="width:65px; margin:0;" onclick="applyCalibration()">OK</button>
+          </div>
+        </div>
+        <p class="hint" id="calibStatus" style="margin-bottom:8px;">Échelle : <span class="badge badge-warn">Non calibrée</span></p>
+
+        <button id="btnPoly" class="btn btn-outline active" onclick="setMode('polygon')">✏️ C. Tracer forme quelconque</button>
+        <p class="hint">Cliquez chaque sommet de l'objet puis cliquez sur le <b>1er point vert</b> pour fermer.</p>
+        <div class="form-row" style="margin-top:6px;">
+          <button class="btn btn-accent" onclick="closePolygon()">✔️ Fermer</button>
+          <button class="btn btn-danger" onclick="clearPolygon()">🗑️ Effacer</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>3. Cotes relevées (mm)</h3>
+        <ul class="seg-list" id="segList">
+          <li class="hint">Tracez au moins 3 points sur la photo.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- ÉTAPE 2 -->
+    <div id="panel-2" class="hidden">
+      <div class="card">
+        <h3>Ajuster les cotes du contour</h3>
+        <ul class="seg-list" id="segList2D"></ul>
+      </div>
+
+      <div class="card" style="border-color: var(--warning);">
+        <h3>⚠️ Cotes manquantes (pour la 3D)</h3>
+        <div class="form-group">
+          <label>Épaisseur / Hauteur Z (mm) :</label>
+          <input type="number" id="dimThick" value="18" min="1" oninput="update2DAnd3D()">
+        </div>
+        <div class="form-group">
+          <label>Perçage traversant (Ø mm, 0 = aucun) :</label>
+          <input type="number" id="dimHole" value="20" min="0" oninput="update2DAnd3D()">
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="flex:1;">
+            <label>Position trou X (%):</label>
+            <input type="number" id="holeX" value="50" min="5" max="95" oninput="update2DAnd3D()">
+          </div>
+          <div class="form-group" style="flex:1;">
+            <label>Position trou Y (%):</label>
+            <input type="number" id="holeY" value="50" min="5" max="95" oninput="update2DAnd3D()">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Actions 2D & 3D</h3>
+        <button class="btn btn-outline" style="text-align:center;" onclick="exportDXF()">📐 Télécharger Plan .DXF</button>
+        <button class="btn btn-accent" onclick="switchStep(3)">Voir en 3D →</button>
+      </div>
+    </div>
+
+    <!-- ÉTAPE 3 -->
+    <div id="panel-3" class="hidden">
+      <div class="card">
+        <h3>Modèle 3D Interactif</h3>
+        <p class="hint" style="margin-bottom:8px;">
+          • <b>Clic gauche :</b> Tourner<br>
+          • <b>Molette :</b> Zoomer<br>
+          • <b>Clic droit :</b> Déplacer
+        </p>
+        <div class="form-group">
+          <label>Chanfrein des arêtes (mm) :</label>
+          <input type="number" id="dimBevel" value="1" min="0" max="10" step="0.5" oninput="build3DModel()">
+        </div>
+        <div class="form-group">
+          <label>Affichage :</label>
+          <select id="renderMode" onchange="build3DModel()">
+            <option value="solid">Solide + Arêtes</option>
+            <option value="wire">Filaire</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="exportSTL()">💾 Télécharger fichier .STL</button>
+        <button class="btn btn-outline" style="text-align:center;" onclick="switchStep(2)">← Retour au Plan 2D</button>
+      </div>
+    </div>
+
+  </aside>
+
+  <main class="canvas-area" id="dropArea">
+    <canvas id="photoCanvas"></canvas>
+    <canvas id="magnifier" width="130" height="130" class="hidden"></canvas>
